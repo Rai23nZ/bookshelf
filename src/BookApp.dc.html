@@ -2700,7 +2700,10 @@ class Component extends DCLogic {
           .sort((a, b) => (b.dateRead || '').localeCompare(a.dateRead || ''))
       }))
     ].filter(g => g.full.length);
-    const rails = railGroups.map(g => ({
+    // The "Reading now" carousel is not shown on the home screen: the hero
+    // card above and the Reading pill already cover it. The group stays in
+    // railGroups so a 'reading' railKey still resolves.
+    const rails = railGroups.filter(g => g.key !== 'reading').map(g => ({
       // Identifies this carousel's horizontal scroll offset across a
       // drill-down and back — see navEntry(). Index would do until a rail
       // appears or disappears (finishing a book empties "Reading now"), at
