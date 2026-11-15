@@ -11,7 +11,7 @@
 
 Run after editing either source:
 
-    python3 build/build.py
+    python build/build.py
 
 Both substitutions are verified against the file actually written before the
 script reports success, so a silent truncation can't ship.

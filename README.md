@@ -28,7 +28,7 @@ cloudflare-worker/
 ```
 
 > **`pwa/index.html` править напрямую бессмысленно** — следующая сборка
-> перезапишет. Меняем `src/`, затем `python3 build/build.py`.
+> перезапишет. Меняем `src/`, затем `python build/build.py`.
 
 Приложение целиком в одном файле: рантайм, дизайн-система, шрифты, React и
 каталог книг лежат внутри base64-полезными нагрузками и разворачиваются в
@@ -140,7 +140,7 @@ goodreads.com не отдаёт заголовки CORS вообще, а клю�
 ## Обновление
 
 ```bash
-python3 build/build.py
+python build/build.py
 ```
 
 Затем закоммитить и запушить — Workers Builds соберёт и выполнит
@@ -249,13 +249,13 @@ command пуст, выполняется только `wrangler deploy`.
 ## Локальная разработка
 
 ```bash
-python3 -m http.server 8743 --directory pwa
+python -m http.server 8743 --directory pwa
 ```
 
 Синхронизация без Cloudflare:
 
 ```bash
-python3 build/mock-worker.py
+python build/mock-worker.py
 ```
 
 Поднимает на порту 8744 замену Worker'а с тем же контрактом (`x-sync-code`,
