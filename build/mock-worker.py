@@ -472,7 +472,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if origin in ALLOWED_ORIGINS:
             self.send_header('access-control-allow-origin', origin)
         self.send_header('access-control-allow-methods', 'GET, PUT, OPTIONS')
-        self.send_header('access-control-allow-headers', 'content-type, x-sync-code')
+        self.send_header('access-control-allow-headers', 'content-type, x-sync-code, x-base-updated-at, x-force-overwrite')
+        self.send_header('access-control-expose-headers', 'x-cloud-updated-at')
         self.send_header('vary', 'origin')
 
     def _json(self, obj, status=200):
@@ -509,6 +510,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('content-type', 'application/json')
         self.send_header('content-length', str(len(body)))
+        try:
+            parsed_stored = json.loads(stored)
+            if parsed_stored.get('updatedAt') is not None:
+                self.send_header('x-cloud-updated-at', str(parsed_stored['updatedAt']))
+        except Exception:
+            pass
         self._cors(origin)
         self.end_headers()
         self.wfile.write(body)
@@ -624,9 +631,43 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json({'error': 'body is not JSON'}, 400)
         if not isinstance(data.get('slim'), list):
             return self._json({'error': 'not a shelf snapshot'}, 400)
-        STORE[kv_key(code)] = json.dumps(data)
-        sys.stderr.write('[worker-mock] stored %d books, origin=%s\n' % (len(data['slim']), self.headers.get('origin')))
-        return self._json({'ok': True, 'books': len(data['slim']), 'updatedAt': data.get('updatedAt')})
+
+        key = kv_key(code)
+        force = self.headers.get('x-force-overwrite') == '1'
+        base_header = self.headers.get('x-base-updated-at')
+        has_base = base_header is not None and base_header.strip() != ''
+        existing_updated_at = None
+        existing_books = 0
+
+        existing_raw = STORE.get(key)
+        if existing_raw:
+            try:
+                existing = json.loads(existing_raw)
+                if isinstance(existing.get('updatedAt'), (int, float)):
+                    existing_updated_at = existing['updatedAt']
+                if isinstance(existing.get('slim'), list):
+                    existing_books = len(existing['slim'])
+            except Exception:
+                pass
+
+        if not force and has_base and existing_updated_at is not None:
+            try:
+                base = float(base_header)
+                mismatch = base != existing_updated_at
+            except ValueError:
+                mismatch = True
+            if mismatch:
+                return self._json({
+                    'error': 'conflict',
+                    'serverUpdatedAt': existing_updated_at,
+                    'serverBooks': existing_books,
+                }, 409)
+
+        now = int(time.time() * 1000)
+        data['updatedAt'] = max(now, int(existing_updated_at) + 1) if existing_updated_at is not None else now
+        STORE[key] = json.dumps(data)
+        sys.stderr.write('[worker-mock] stored %d books (rev %s), origin=%s\n' % (len(data['slim']), data['updatedAt'], self.headers.get('origin')))
+        return self._json({'ok': True, 'books': len(data['slim']), 'updatedAt': data['updatedAt']})
 
     def log_message(self, fmt, *args):
         sys.stderr.write('[worker-mock] ' + (fmt % args) + '\n')
@@ -637,6 +678,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 
-with Server(('127.0.0.1', PORT), Handler) as httpd:
-    sys.stderr.write('[worker-mock] serving cross-origin sync mock on %d\n' % PORT)
-    httpd.serve_forever()
+if __name__ == '__main__':
+    with Server(('127.0.0.1', PORT), Handler) as httpd:
+        sys.stderr.write('[worker-mock] serving cross-origin sync mock on %d\n' % PORT)
+        httpd.serve_forever()

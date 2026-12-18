@@ -5,7 +5,7 @@
 // base64 payloads, and mints blob: URLs for them at load time. So the whole
 // precache is that file plus the icons and the manifest — there are no chunks
 // to enumerate and nothing else to keep in step with a build.
-const CACHE = 'bookshelf-v6';
+const CACHE = 'bookshelf-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -125,17 +125,41 @@ async function flushOutbox() {
   const rec = await idbGetPending(db);
   if (!rec || !rec.url || !rec.code) return;
 
+  const headers = { 'content-type': 'application/json', 'x-sync-code': rec.code };
+  if (rec.baseUpdatedAt != null) headers['x-base-updated-at'] = String(rec.baseUpdatedAt);
+
   const res = await fetch(rec.url, {
     method: 'PUT',
-    headers: { 'content-type': 'application/json', 'x-sync-code': rec.code },
+    headers,
     body: JSON.stringify(rec.snapshot)
   });
-  // Reject so the browser schedules another attempt; the record stays put.
+
+  // Never retry a 409 conflict automatically: clear the stale retry and notify
+  // open tabs so the user can choose which version wins.
+  if (res.status === 409) {
+    const body = await res.json().catch(() => ({}));
+    await idbClearPending(db).catch(() => {});
+    const clients = await self.clients.matchAll({ includeUncontrolled: true });
+    clients.forEach(c => c.postMessage({
+      type: 'outbox-conflict',
+      serverUpdatedAt: body.serverUpdatedAt || null,
+      serverBooks: body.serverBooks || 0
+    }));
+    return;
+  }
+
+  // Drop non-retryable client errors instead of looping forever.
+  if (res.status === 400 || res.status === 401 || res.status === 413) {
+    await idbClearPending(db).catch(() => {});
+    return;
+  }
+
+  // Reject transient errors so the browser schedules another attempt.
   if (!res.ok) throw new Error('sync upload failed: ' + res.status);
 
+  const body = await res.json().catch(() => ({}));
   await idbClearPending(db);
 
-  // Tell any open tab, so a status line still reading "queued" catches up.
   const clients = await self.clients.matchAll({ includeUncontrolled: true });
-  clients.forEach(c => c.postMessage({ type: 'outbox-flushed' }));
+  clients.forEach(c => c.postMessage({ type: 'outbox-flushed', updatedAt: body.updatedAt || null }));
 }

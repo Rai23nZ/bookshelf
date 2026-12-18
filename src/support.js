@@ -234,9 +234,9 @@
     // ask to push.
     // ==========================================
     const SYNC_URL_KEY = 'bookshelf.syncurl.v1';
-    // Fallback only. The address is editable in Export -> Cloud sync, so a
-    // rename of the Worker (or moving off workers.dev) needs no code change.
-    const DEFAULT_SYNC_URL = 'https://bookshelf-sync.cloudflare-uncommon.workers.dev';
+    // Injected from src/js/config.js by build/build.py so both layers share
+    // one single source of truth.
+    const DEFAULT_SYNC_URL = '/* __DEFAULT_SYNC_URL__ */';
 
     class SyncOutbox {
       constructor(db) {
@@ -281,8 +281,8 @@
       // persist "last synced" for a flush it never initiated, and sniffing the
       // wording to work out whether it succeeded would break the moment the
       // copy changes. `kind` is absent for anything that is not a success.
-      _emit(status, kind) {
-        const ev = { status, kind };
+      _emit(payload) {
+        const ev = typeof payload === 'string' ? { status: payload } : payload;
         this._listeners.forEach((fn) => { try { fn(ev); } catch (e) { /* a bad listener must not break the flush */ } });
       }
 
@@ -290,67 +290,107 @@
         try { return !!(await this.db.getPending()); } catch (e) { return false; }
       }
 
-      // One upload attempt. Throws on any non-2xx so callers can distinguish
-      // "sent" from "queued".
-      async _send(snapshot, code, url) {
+      // One upload attempt with optimistic concurrency metadata.
+      async _send(snapshot, code, url, opts) {
+        const o = opts || {};
+        const headers = { 'content-type': 'application/json', 'x-sync-code': code };
+        if (o.force) headers['x-force-overwrite'] = '1';
+        else if (o.baseUpdatedAt != null) headers['x-base-updated-at'] = String(o.baseUpdatedAt);
         const res = await fetch(url, {
           method: 'PUT',
-          headers: { 'content-type': 'application/json', 'x-sync-code': code },
+          headers,
           body: JSON.stringify(snapshot)
         });
+        if (res.status === 409) {
+          const body = await res.json().catch(() => ({}));
+          return {
+            conflict: true,
+            serverUpdatedAt: body.serverUpdatedAt || null,
+            serverBooks: body.serverBooks || 0
+          };
+        }
+        if (res.status === 400 || res.status === 401 || res.status === 413) {
+          return { fatal: true, status: res.status, error: 'server said ' + res.status };
+        }
         if (!res.ok) throw new Error('server said ' + res.status);
-        return res;
+        const body = await res.json().catch(() => ({}));
+        return { ok: true, updatedAt: body.updatedAt || null };
       }
 
-      // Try now; park it for later if that fails. Resolves to a small result
-      // object rather than throwing, because "queued" is a success from the
-      // user's point of view — nothing was lost.
-      async push(snapshot, code) {
+      // Try now; park on transient network/5xx failure. Never park a 409
+      // conflict for silent blind retry.
+      async push(snapshot, code, opts) {
+        const o = opts || {};
         const url = this.url;
+        const baseUpdatedAt = o.force ? null : (o.baseUpdatedAt == null ? null : o.baseUpdatedAt);
         if (navigator.onLine) {
           try {
-            await this._send(snapshot, code, url);
+            const result = await this._send(snapshot, code, url, { baseUpdatedAt, force: !!o.force });
+            if (result.conflict) {
+              await this.db.clearPending().catch(() => {});
+              return { sent: false, conflict: true, serverUpdatedAt: result.serverUpdatedAt, serverBooks: result.serverBooks };
+            }
+            if (result.fatal) {
+              await this.db.clearPending().catch(() => {});
+              return { sent: false, fatal: true, error: result.error };
+            }
             await this.db.clearPending().catch(() => {});
-            return { sent: true };
+            return { sent: true, updatedAt: result.updatedAt };
           } catch (err) {
-            await this._park(snapshot, code, url);
+            await this._park(snapshot, code, url, baseUpdatedAt);
             return { sent: false, queued: true, error: err.message };
           }
         }
-        await this._park(snapshot, code, url);
+        await this._park(snapshot, code, url, baseUpdatedAt);
         return { sent: false, queued: true, offline: true };
       }
 
-      async _park(snapshot, code, url) {
+      async _park(snapshot, code, url, baseUpdatedAt) {
         try {
-          await this.db.putPending({ snapshot, code, url, at: Date.now() });
-        } catch (e) { /* IndexedDB blocked — the upload is simply lost, as before */ }
+          await this.db.putPending({ snapshot, code, url, baseUpdatedAt: baseUpdatedAt == null ? null : baseUpdatedAt, at: Date.now() });
+        } catch (e) { /* IndexedDB blocked */ }
         this._registerBackgroundSync();
       }
 
       _registerBackgroundSync() {
-        // Best-effort: absent on iOS Safari and Firefox, where the 'online'
-        // listener below is the only retry path. Tag matches sw.js.
         if (!('serviceWorker' in navigator) || !('SyncManager' in window)) return;
         navigator.serviceWorker.ready
           .then((reg) => reg.sync && reg.sync.register('bookshelf-outbox'))
-          .catch(() => { /* registration refused — 'online' still covers it */ });
+          .catch(() => { /* 'online' still covers it */ });
       }
 
-      // Retry whatever is parked. Safe to call at any time; a no-op when the
-      // outbox is empty or a flush is already running.
+      // Retry whatever is parked. Stops immediately on 409 conflict and alerts
+      // the open UI instead of overwriting another device's shelf.
       async flush() {
         if (this._flushing || !navigator.onLine) return { skipped: true };
         this._flushing = true;
         try {
           const rec = await this.db.getPending();
           if (!rec) return { empty: true };
-          await this._send(rec.snapshot, rec.code, rec.url || this.url);
+          const result = await this._send(rec.snapshot, rec.code, rec.url || this.url, { baseUpdatedAt: rec.baseUpdatedAt });
+          if (result.conflict) {
+            await this.db.clearPending().catch(() => {});
+            this._emit({
+              status: 'Sync conflict — cloud has a newer version.',
+              conflict: true,
+              serverUpdatedAt: result.serverUpdatedAt,
+              serverBooks: result.serverBooks
+            });
+            return { sent: false, conflict: true };
+          }
+          if (result.fatal) {
+            await this.db.clearPending().catch(() => {});
+            this._emit({ status: 'Upload failed — ' + result.error });
+            return { sent: false, error: result.error };
+          }
           await this.db.clearPending();
-          this._emit('Uploaded ' + new Date().toLocaleTimeString() + ' (queued while offline).', 'upload');
-          return { sent: true };
+          this._emit({
+            status: 'Uploaded ' + new Date().toLocaleTimeString() + ' (queued while offline).',
+            kind: 'upload',
+            updatedAt: result.updatedAt
+          });
+          return { sent: true, updatedAt: result.updatedAt };
         } catch (err) {
-          // Stays parked for the next attempt.
           return { sent: false, error: err.message };
         } finally {
           this._flushing = false;
@@ -365,8 +405,20 @@
     // open page so its status line stops claiming the upload failed.
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', (e) => {
-        if (e.data && e.data.type === 'outbox-flushed') {
-          window.bookshelfSync._emit('Uploaded ' + new Date().toLocaleTimeString() + ' (queued while offline).', 'upload');
+        if (!e.data) return;
+        if (e.data.type === 'outbox-flushed') {
+          window.bookshelfSync._emit({
+            status: 'Uploaded ' + new Date().toLocaleTimeString() + ' (queued while offline).',
+            kind: 'upload',
+            updatedAt: e.data.updatedAt || null
+          });
+        } else if (e.data.type === 'outbox-conflict') {
+          window.bookshelfSync._emit({
+            status: 'Sync conflict — cloud has a newer version.',
+            conflict: true,
+            serverUpdatedAt: e.data.serverUpdatedAt || null,
+            serverBooks: e.data.serverBooks || 0
+          });
         }
       });
     }

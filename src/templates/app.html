@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="_ds/organic-d3b0336a-b9a3-43b2-a73c-66ee242bc1fa/styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="_ds/organic-d3b0336a-b9a3-43b2-a73c-66ee242bc1fa/_ds_bundle.js"></script>
+<script src="books-data.js"></script>
+<script src="android-frame-global.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1c1a17">
+<style>
+/* __APP_CSS__ */
+</style>
+</helmet>
+<template id="__bundler_thumbnail"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#1c1a17"/><rect x="30" y="24" width="12" height="52" rx="2" fill="#dd7f42"/><rect x="44" y="30" width="12" height="46" rx="2" fill="#93a875"/><rect x="58" y="20" width="12" height="56" rx="2" fill="#f3ede1"/></svg></template>
+<x-import component-from-global-scope="AndroidDevice" width="{{ devW }}" height="{{ devH }}" bare="{{ bare }}" hint-size="412px,892px">
+<div class="app-shell">
+<main class="app-main">
+
+<sc-if value="{{ isLibrary }}" hint-placeholder-val="{{ true }}">
+<div class="sticky-header">
+  <div class="header-row">
+    <div class="header-title-wrap">
+      <h1 class="page-h1">Your shelf</h1>
+      <div class="page-sub">{{ todayLabel }}</div>
+    </div>
+    <button type="button" class="header-add-btn" onClick="{{ openAdd }}" title="Add a book" aria-label="Add a book">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </button>
+    <button type="button" class="avatar-btn" onClick="{{ openStats }}" title="{{ avatarTitle }}" aria-label="{{ avatarTitle }}" style="background:conic-gradient({{ tierRing }} {{ goalDeg }}, rgba(255,255,255,.16) 0);box-shadow:{{ tierGlow }}">
+      <span class="avatar-core" style="background:{{ tierFill }};color:{{ tierInk }}">AV</span>
+      <sc-if value="{{ hasStreakBadge }}" hint-placeholder-val="{{ false }}">
+        <span class="streak-pip" style="background:{{ streakBadgeBg }};color:{{ streakBadgeInk }}">{{ streak }}</span>
+      </sc-if>
+    </button>
+  </div>
+
+  <div class="search-bar">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="color:var(--color-neutral-500);flex:none"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.2-3.2"></path></svg>
+    <label for="shelf-search" class="sr-only">Search your shelf</label>
+    <input id="shelf-search" class="search-input" type="search" value="{{ query }}" onInput="{{ onQuery }}" placeholder="{{ searchPlaceholder }}">
+  </div>
+
+  <sc-if value="{{ hasQuery }}" hint-placeholder-val="{{ false }}">
+    <div class="pill-row">
+      <sc-for list="{{ searchScopes }}" as="sc" hint-placeholder-count="2">
+        <button type="button" class="{{ sc.cls }}" onClick="{{ sc.go }}">{{ sc.label }}</button>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <div class="pill-row-scroll hidescroll">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+      <button type="button" class="{{ t.cls }}" onClick="{{ t.go }}">{{ t.label }}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{ showNowCard }}" hint-placeholder-val="{{ true }}">
+    <button type="button" class="now-card" onClick="{{ openNow }}">
+      <span class="now-cover" style="background:{{ now.ph }}">
+        <sc-if value="{{ now.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ now.coverUrl }}" data-bid="{{ now.id }}" onError="{{ hideImg }}" alt="{{ now.coverAlt }}" decoding="async"></sc-if>
+      </span>
+      <span class="now-meta">
+        <span class="now-kicker" style="display:block">Reading now</span>
+        <span class="now-title" style="display:block">{{ now.title }}</span>
+        <span class="now-track" style="display:block"><span class="now-fill" style="display:block;width:{{ now.pct }}"></span></span>
+        <span class="now-progress" style="display:block">{{ now.progressLabel }}</span>
+      </span>
+    </button>
+  </sc-if>
+</div>
+
+<sc-if value="{{ hasQuery }}" hint-placeholder-val="{{ false }}">
+  <div class="search-grid">
+    <sc-for list="{{ flat }}" as="b" hint-placeholder-count="6">
+      <button type="button" class="search-card" onClick="{{ b.open }}">
+        <span class="{{ b.searchCoverCls }}" style="background:{{ b.ph }};display:block">
+          <span class="cover-fallback">
+            <span class="cover-fallback-title">{{ b.short }}</span>
+            <span class="cover-fallback-author">{{ b.authorShort }}</span>
+          </span>
+          <sc-if value="{{ b.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ b.coverUrl }}" data-bid="{{ b.id }}" onError="{{ hideImg }}" alt="{{ b.coverAlt }}" loading="lazy" decoding="async"></sc-if>
+          <sc-if value="{{ b.rated }}" hint-placeholder-val="{{ true }}"><span class="rating-stamp">{{ b.rating }}</span></sc-if>
+        </span>
+        <span class="search-card-title">{{ b.short }}</span>
+        <span class="search-card-author">{{ b.authorShort }}</span>
+      </button>
+    </sc-for>
+  </div>
+  <sc-if value="{{ flatEmpty }}" hint-placeholder-val="{{ false }}"><div class="empty-state">No matches.</div></sc-if>
+</sc-if>
+
+<sc-if value="{{ showRails }}" hint-placeholder-val="{{ true }}">
+  <div>
+    <sc-for list="{{ rails }}" as="g" hint-placeholder-count="3">
+      <section class="rail-section">
+        <button type="button" class="rail-head" onClick="{{ g.open }}">
+          <span class="rail-head-title">{{ g.title }}</span>
+          <span class="rail-head-count">{{ g.count }}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--color-neutral-500)"><path d="M9 5l7 7-7 7"></path></svg>
+        </button>
+        <div class="rail-track hidescroll" data-rail="{{ g.key }}">
+          <sc-for list="{{ g.books }}" as="b" hint-placeholder-count="5">
+            <button type="button" class="rail-card" onClick="{{ b.open }}">
+              <span class="{{ b.coverBoxCls }}" style="background:{{ b.ph }};display:block">
+                <span class="cover-fallback">
+                  <span class="cover-fallback-title">{{ b.short }}</span>
+                  <span class="cover-fallback-author">{{ b.authorShort }}</span>
+                </span>
+                <sc-if value="{{ b.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ b.coverUrl }}" data-bid="{{ b.id }}" onError="{{ hideImg }}" alt="{{ b.coverAlt }}" loading="lazy" decoding="async"></sc-if>
+                <sc-if value="{{ b.rated }}" hint-placeholder-val="{{ true }}"><span class="rating-stamp">{{ b.rating }}</span></sc-if>
+              </span>
+              <span class="card-caption">{{ b.short }}</span>
+            </button>
+          </sc-for>
+          <sc-if value="{{ g.hasMore }}" hint-placeholder-val="{{ false }}">
+            <button type="button" class="rail-more" onClick="{{ g.open }}">
+              <span class="rail-more-num">+{{ g.moreCount }}</span>
+              <span>See all</span>
+            </button>
+          </sc-if>
+        </div>
+      </section>
+    </sc-for>
+  </div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ isBook }}" hint-placeholder-val="{{ false }}">
+<article>
+  <div class="book-hero">
+    <button type="button" class="icon-back" onClick="{{ back }}" aria-label="Back">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </button>
+    <div class="book-hero-row">
+      <div class="book-hero-cover" style="background:{{ sel.ph }}">
+        <div class="cover-fallback">
+          <div class="cover-fallback-title">{{ sel.short }}</div>
+          <div class="cover-fallback-author" style="padding-right:0">{{ sel.authorShort }}</div>
+        </div>
+        <sc-if value="{{ sel.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ sel.coverUrl }}" data-bid="{{ sel.id }}" onError="{{ hideImg }}" alt="{{ sel.coverAlt }}" decoding="async"></sc-if>
+      </div>
+      <div class="book-hero-meta">
+        <h1 class="book-title">{{ sel.title }}</h1>
+        <div class="book-author">{{ sel.author }}</div>
+        <sc-if value="{{ sel.hasSeries }}" hint-placeholder-val="{{ true }}"><span class="status-tag is-reading">{{ sel.series }}</span></sc-if>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-pad">
+    <div class="panel">
+      <div class="rating-head">
+        <label for="book-rating" class="field-label" style="margin:0">My rating</label>
+        <div class="rating-big">{{ sel.ratingLong }}</div>
+      </div>
+      <input id="book-rating" type="range" min="0" max="5" step="0.1" value="{{ sel.ratingNum }}" onInput="{{ onRating }}">
+      <div class="rating-scale">
+        <span>0</span><span>Exports to Goodreads as {{ sel.ratingRounded }} / 5</span><span>5</span>
+      </div>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-cell"><div class="meta-k">Date read</div><div class="meta-v">{{ sel.dateReadLabel }}</div></div>
+      <div class="meta-cell"><div class="meta-k">Date added</div><div class="meta-v">{{ sel.dateAddedLabel }}</div></div>
+      <div class="meta-cell"><div class="meta-k">Pages</div><div class="meta-v">{{ sel.pagesLabel }}</div></div>
+      <div class="meta-cell"><div class="meta-k">Times read</div><div class="meta-v">{{ sel.readCount }}</div></div>
+    </div>
+
+    <div class="field-label">Shelf</div>
+    <div class="pill-row">
+      <sc-for list="{{ shelfPicker }}" as="s" hint-placeholder-count="3">
+        <button type="button" class="{{ s.cls }}" onClick="{{ s.pick }}">{{ s.label }}</button>
+      </sc-for>
+    </div>
+
+    <label for="book-series" class="field-label">Series</label>
+    <input id="book-series" class="text-input" type="text" value="{{ sel.series }}" onInput="{{ onSeries }}" placeholder="Not in a series">
+    <div class="field-hint">Found automatically. Edit only if wrong or missing, written as “Name #number”.</div>
+
+    <label for="book-year" class="field-label">Year</label>
+    <input id="book-year" class="text-input tnum" type="text" inputmode="numeric" maxlength="4" value="{{ sel.yearText }}" onInput="{{ onYear }}" placeholder="Unknown">
+    <div class="field-hint">{{ sel.yearHint }}</div>
+
+    <label for="book-note" class="field-label">Note</label>
+    <textarea id="book-note" class="text-area" value="{{ sel.note }}" onInput="{{ onNote }}" placeholder="What stayed with you?"></textarea>
+    <div class="field-hint field-hint-last">Exports to Goodreads as “My Review”.</div>
+
+    <button type="button" class="btn-danger-outline" onClick="{{ deleteBook }}">Remove from library</button>
+  </div>
+</article>
+</sc-if>
+
+<sc-if value="{{ isReading }}" hint-placeholder-val="{{ false }}">
+<div class="screen-pad">
+  <h1 class="page-h1">Reading now</h1>
+  <p class="page-sub" style="margin-bottom:18px">{{ readingSubtitle }}</p>
+  <div class="reading-grid">
+    <sc-for list="{{ reading }}" as="b" hint-placeholder-count="3">
+      <div class="reading-card">
+        <div class="reading-top">
+          <button type="button" class="reading-cover-btn" onClick="{{ b.open }}" aria-label="{{ b.short }}" style="background:{{ b.ph }}">
+            <span class="cover-fallback" style="padding:7px"><span class="cover-fallback-title">{{ b.short }}</span></span>
+            <sc-if value="{{ b.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ b.coverUrl }}" data-bid="{{ b.id }}" onError="{{ hideImg }}" alt="{{ b.coverAlt }}" loading="lazy" decoding="async"></sc-if>
+          </button>
+          <div style="flex:1;min-width:0">
+            <div class="row-title">{{ b.short }}</div>
+            <div class="row-sub" style="margin-bottom:8px">{{ b.authorShort }}</div>
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span class="reading-pct">{{ b.pct }}</span>
+              <span class="row-sub tnum">{{ b.progressLabel }}</span>
+            </div>
+          </div>
+        </div>
+        <label for="{{ b.sliderId }}" class="sr-only">{{ b.sliderLabel }}</label>
+        <input id="{{ b.sliderId }}" type="range" min="0" max="100" step="1" value="{{ b.pctNum }}" onInput="{{ b.onProgress }}">
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn-primary is-sm" onClick="{{ b.finish }}">Finish today</button>
+          <button type="button" class="btn-secondary is-sm" onClick="{{ b.open }}" style="flex:0 0 auto">Details</button>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isLists }}" hint-placeholder-val="{{ false }}">
+<div class="screen-pad">
+  <div class="header-row" style="margin-bottom:4px">
+    <h1 class="page-h1" style="flex:1">Lists</h1>
+    <button type="button" class="header-add-btn" onClick="{{ openAdd }}" title="Add a book" aria-label="Add a book">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </button>
+  </div>
+  <p class="page-sub" style="margin-bottom:18px">Series with two or more books in your library, in release order.</p>
+  <sc-if value="{{ listsPending }}" hint-placeholder-val="{{ false }}"><p class="page-sub tnum" style="margin:-8px 0 14px">{{ listsPendingLabel }}</p></sc-if>
+  <sc-if value="{{ noLists }}" hint-placeholder-val="{{ false }}"><div class="empty-state">No series yet. One shows up as soon as two of its books are in your library.</div></sc-if>
+  <div class="lists-grid">
+    <sc-for list="{{ lists }}" as="l" hint-placeholder-count="4">
+      <button type="button" class="list-card" onClick="{{ l.open }}">
+        <span class="list-badge" style="background:{{ l.ph }}">{{ l.progress }}</span>
+        <span class="row-body">
+          <span class="row-title" style="display:block">{{ l.title }}</span>
+          <span class="row-sub" style="display:block">{{ l.next }}</span>
+          <span class="seg-bar">
+            <sc-for list="{{ l.segs }}" as="g" hint-placeholder-count="4"><span class="seg" style="background:{{ g.bg }}"></span></sc-for>
+          </span>
+        </span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--color-neutral-500);flex:none"><path d="M9 5l7 7-7 7"></path></svg>
+      </button>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}">
+<div class="screen-pad-sub">
+  <button type="button" class="icon-back" onClick="{{ backToLists }}" aria-label="Back to lists">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+  </button>
+  <h1 class="page-h1">{{ listTitle }}</h1>
+  <p class="page-sub tnum" style="margin-bottom:10px">{{ listSubtitle }}</p>
+  <div class="seg-bar" style="margin-bottom:14px">
+    <sc-for list="{{ listSegs }}" as="g" hint-placeholder-count="4"><span class="seg" style="height:6px;background:{{ g.bg }}"></span></sc-for>
+  </div>
+  <sc-for list="{{ listBooks }}" as="b" hint-placeholder-count="4">
+    <button type="button" class="book-row" onClick="{{ b.open }}">
+      <span class="row-cover" style="background:{{ b.ph }}">
+        <span class="cover-fallback" style="padding:6px"><span class="cover-fallback-title">{{ b.short }}</span></span>
+        <sc-if value="{{ b.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ b.coverUrl }}" data-bid="{{ b.id }}" onError="{{ hideImg }}" alt="{{ b.coverAlt }}" loading="lazy" decoding="async"></sc-if>
+        <sc-if value="{{ b.rated }}" hint-placeholder-val="{{ true }}"><span class="rating-stamp is-sm">{{ b.rating }}</span></sc-if>
+      </span>
+      <span class="row-body">
+        <span class="row-title" style="display:block"><span class="row-order">{{ b.orderLabel }}</span>{{ b.short }}</span>
+        <span class="row-sub tnum" style="display:block">{{ b.byline }}</span>
+        <span class="{{ b.statusCls }}">{{ b.statusLabel }}</span>
+      </span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--color-neutral-500);flex:none"><path d="M9 5l7 7-7 7"></path></svg>
+    </button>
+  </sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isRail }}" hint-placeholder-val="{{ false }}">
+<div class="screen-pad-sub">
+  <button type="button" class="icon-back" onClick="{{ back }}" aria-label="Back">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+  </button>
+  <h1 class="page-h1">{{ railTitle }}</h1>
+  <p class="page-sub tnum" style="margin-bottom:14px">{{ railSubtitle }}</p>
+  <sc-for list="{{ railBooks }}" as="b" hint-placeholder-count="6">
+    <button type="button" class="book-row" onClick="{{ b.open }}">
+      <span class="row-cover" style="background:{{ b.ph }}">
+        <span class="cover-fallback" style="padding:6px"><span class="cover-fallback-title">{{ b.short }}</span></span>
+        <sc-if value="{{ b.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ b.coverUrl }}" data-bid="{{ b.id }}" onError="{{ hideImg }}" alt="{{ b.coverAlt }}" loading="lazy" decoding="async"></sc-if>
+        <sc-if value="{{ b.rated }}" hint-placeholder-val="{{ true }}"><span class="rating-stamp is-sm">{{ b.rating }}</span></sc-if>
+      </span>
+      <span class="row-body">
+        <span class="row-title" style="display:block">{{ b.short }}</span>
+        <span class="row-sub" style="display:block">{{ b.authorShort }}</span>
+      </span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--color-neutral-500);flex:none"><path d="M9 5l7 7-7 7"></path></svg>
+    </button>
+  </sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isStats }}" hint-placeholder-val="{{ false }}">
+<div class="screen-pad">
+  <h1 class="page-h1" style="margin-bottom:18px">{{ statsYear }} so far</h1>
+  <div class="goal-hero" style="background:{{ tierFill }};color:{{ tierInk }}">
+    <div class="goal-ring" style="background:conic-gradient({{ tierRing }} {{ goalDeg }}, rgba(255,255,255,.2) 0)">
+      <div class="goal-core" style="background:{{ tierCore }}">
+        <div>
+          <div class="goal-num">{{ yearCount }}</div>
+          <div class="goal-of">of {{ goal }}</div>
+        </div>
+      </div>
+    </div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:var(--text-xs);opacity:.85;margin-bottom:4px">Yearly goal</div>
+      <div style="font-family:var(--font-heading);font-weight:700;font-size:var(--text-heading);line-height:1.2;margin-bottom:10px">{{ goalHeadline }}</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button type="button" class="goal-step-btn" onClick="{{ goalDown }}" aria-label="Decrease yearly goal">−</button>
+        <button type="button" class="goal-step-btn" onClick="{{ goalUp }}" aria-label="Increase yearly goal">+</button>
+        <span class="tier-chip">{{ tierName }}</span>
+      </div>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+      <h2 class="panel-title" style="margin:0">Reading streak</h2>
+      <sc-if value="{{ atPersonalBest }}" hint-placeholder-val="{{ true }}"><span class="pb-chip">Personal best</span></sc-if>
+    </div>
+    <div class="streak-grid">
+      <div class="{{ streakNowCls }}">
+        <div style="display:flex;align-items:baseline;gap:6px">
+          <div class="streak-num">{{ streak }}</div>
+          <div style="font-size:var(--text-sm);color:var(--color-neutral-600)">{{ streakUnit }}</div>
+        </div>
+        <div class="meta-k" style="margin:6px 0 0">Current run</div>
+      </div>
+      <div class="streak-tile">
+        <div style="display:flex;align-items:baseline;gap:6px">
+          <div class="streak-num">{{ longestStreak }}</div>
+          <div style="font-size:var(--text-sm);color:var(--color-neutral-600)">{{ longestUnit }}</div>
+        </div>
+        <div class="meta-k" style="margin:6px 0 0">Longest in {{ statsYear }}</div>
+      </div>
+    </div>
+    <div class="field-hint field-hint-last" style="margin-top:10px">{{ streakBlurb }}</div>
+    <sc-if value="{{ hasLongestRange }}" hint-placeholder-val="{{ true }}"><div class="meta-k tnum" style="margin:4px 0 0">Best run: {{ longestRange }}</div></sc-if>
+  </section>
+
+  <section class="panel">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:12px">
+      <h2 class="panel-title" style="margin:0">Achievements</h2>
+      <span class="meta-k tnum" style="margin:0">{{ badgeSummary }}</span>
+    </div>
+    <div class="badges-grid">
+      <sc-for list="{{ badges }}" as="ab" hint-placeholder-count="8">
+        <div class="{{ ab.cls }}">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+            <span style="width:26px;height:26px;flex:none;border-radius:999px;background:{{ ab.iconBg }};color:{{ ab.iconInk }};display:grid;place-items:center">{{ ab.icon }}</span>
+            <span class="badge-name">{{ ab.name }}</span>
+          </div>
+          <div class="badge-hint">{{ ab.hint }}</div>
+          <div style="display:flex;align-items:center;gap:7px;margin-top:7px">
+            <div class="mini-track"><div style="height:100%;width:{{ ab.pct }};border-radius:999px;background:{{ ab.barBg }}"></div></div>
+            <div class="meta-k tnum" style="margin:0;white-space:nowrap">{{ ab.progressLabel }}</div>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title" style="margin-bottom:12px">Pace this year</h2>
+    <div class="months-chart">
+      <sc-for list="{{ months }}" as="m" hint-placeholder-count="12">
+        <div class="month-col">
+          <div style="font-size:var(--text-xs);color:var(--color-neutral-600)">{{ m.count }}</div>
+          <div style="width:100%;height:{{ m.h }};border-radius:6px 6px 3px 3px;background:{{ m.bg }}"></div>
+          <div style="font-size:var(--text-xs);color:var(--color-neutral-500)">{{ m.label }}</div>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title" style="margin-bottom:12px">Books per year</h2>
+    <sc-for list="{{ years }}" as="y" hint-placeholder-count="6">
+      <div class="year-row">
+        <div style="width:40px;font-size:var(--text-sm);color:var(--color-neutral-600);flex:none">{{ y.year }}</div>
+        <div class="mini-track" style="height:12px;background:var(--color-neutral-200)"><div style="height:100%;width:{{ y.w }};border-radius:999px;background:{{ y.bg }}"></div></div>
+        <div style="width:30px;text-align:right;font-size:var(--text-sm);font-weight:700;flex:none">{{ y.count }}</div>
+      </div>
+    </sc-for>
+  </section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isExport }}" hint-placeholder-val="{{ false }}">
+<div class="screen-pad">
+  <h1 class="page-h1">Export</h1>
+  <p class="page-sub" style="margin-bottom:18px">One file, ready for the Goodreads importer.</p>
+
+  <div class="panel">
+    <div class="export-counts">
+      <div><div class="export-num">{{ countRead }}</div><div class="export-label">Read</div></div>
+      <div><div class="export-num">{{ countReading }}</div><div class="export-label">Reading</div></div>
+      <div><div class="export-num">{{ countToRead }}</div><div class="export-label">Want to read</div></div>
+    </div>
+    <button type="button" class="btn-primary is-lg" onClick="{{ doExport }}">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="M7 12l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+      Download CSV for Goodreads
+    </button>
+    <div class="field-hint field-hint-last tnum" style="text-align:center;margin-top:10px">{{ exportMeta }}</div>
+  </div>
+
+  <div class="panel-accent">
+    <h2 class="panel-title">How the file is built</h2>
+    <p class="panel-copy">Goodreads column set, comma-separated, UTF-8. Decimal ratings round to whole stars; commas are quoted; each row keeps its shelf so nothing lands on the wrong pile.</p>
+  </div>
+
+  <h2 class="section-h2">Import from CSV</h2>
+  <p class="section-sub">Load a file exported above, or an export from Goodreads itself.</p>
+  <div class="panel">
+    <div class="field-label">How to apply it</div>
+    <div class="pill-row">
+      <sc-for list="{{ csvModes }}" as="m" hint-placeholder-count="2">
+        <button type="button" class="{{ m.cls }}" onClick="{{ m.pick }}">{{ m.label }}</button>
+      </sc-for>
+    </div>
+    <label for="import-csv" class="field-label">Choose a CSV file</label>
+    <input id="import-csv" type="file" accept="text/csv,.csv" onChange="{{ onImportCsvFile }}">
+    <div class="field-hint field-hint-last">Matched by ISBN, or by title and author. {{ csvModeHint }}</div>
+  </div>
+
+  <h2 class="section-h2">Backup</h2>
+  <p class="section-sub">A full copy with ratings, notes, shelves, progress percentages and streak history.</p>
+  <div class="panel">
+    <button type="button" class="btn-primary" onClick="{{ doBackup }}" style="margin-bottom:14px">Download backup (.json)</button>
+    <label for="restore-json" class="field-label">Restore from a backup file</label>
+    <input id="restore-json" type="file" accept="application/json,.json" onChange="{{ onRestoreFile }}">
+    <div class="field-hint field-hint-last">Restoring replaces what is currently on your shelf.</div>
+  </div>
+
+  <h2 class="section-h2">Cloud sync</h2>
+  <p class="section-sub">{{ syncBlurb }}</p>
+
+  <sc-if value="{{ hasSyncConflict }}" hint-placeholder-val="{{ false }}">
+    <div class="panel-conflict" role="alert">
+      <div class="panel-title" style="color:var(--color-danger);margin:0">Sync conflict needs your choice</div>
+      <p class="panel-copy">{{ conflictText }}</p>
+      <button type="button" class="btn-secondary is-sm" onClick="{{ reopenConflict }}">Resolve conflict</button>
+    </div>
+  </sc-if>
+
+  <div class="panel">
+    <label for="sync-code" class="field-label">Sync code</label>
+    <input id="sync-code" class="text-input is-inset is-mono" type="text" autocomplete="off" spellcheck="false" value="{{ syncCode }}" onInput="{{ onSyncCode }}" placeholder="Paste or generate a code" style="margin-bottom:10px">
+    <button type="button" class="btn-secondary is-full is-sm" onClick="{{ genSyncCode }}" style="margin-bottom:14px">Generate a new code</button>
+    <div class="btn-row" style="margin-bottom:12px">
+      <button type="button" class="btn-primary is-sm" onClick="{{ syncPush }}">Upload</button>
+      <button type="button" class="btn-secondary is-sm" onClick="{{ syncPull }}">Download</button>
+    </div>
+    <div class="field-hint tnum" style="margin:0 0 14px">{{ syncStatus }}</div>
+    <label for="sync-url" class="field-label">Server address</label>
+    <input id="sync-url" class="text-input is-inset is-mono" type="url" autocomplete="off" spellcheck="false" value="{{ syncUrl }}" onInput="{{ onSyncUrl }}" placeholder="{{ syncUrlPlaceholder }}">
+    <div class="field-hint field-hint-last">Address of your sync Worker. Leave empty to use the default.</div>
+  </div>
+
+  <div class="panel-accent" style="margin-top:14px">
+    <h2 class="panel-title">Keep the code private</h2>
+    <p class="panel-copy">Anyone with your code can read and overwrite your shelf. Use the generated code, keep it private, and paste it on other devices to share the same shelf.</p>
+  </div>
+
+  <h2 class="section-h2">Covers</h2>
+  <p class="section-sub">Browsing only fetches covers near the screen. This caches the whole shelf for offline use.</p>
+  <div class="panel">
+    <div class="split-row">
+      <div style="flex:1;min-width:0">
+        <div class="meta-k">Without a saved cover</div>
+        <div class="mono-value">{{ coversMissing }} <span style="color:var(--color-neutral-600);font-weight:400">of {{ coversTotal }}</span></div>
+      </div>
+      <button type="button" class="btn-soft" onClick="{{ doBackfill }}">{{ backfillLabel }}</button>
+    </div>
+    <sc-if value="{{ hasBackfillProgress }}" hint-placeholder-val="{{ false }}">
+      <div class="field-hint field-hint-last tnum" style="color:var(--color-accent-800);margin-top:10px">{{ backfillProgress }}</div>
+    </sc-if>
+    <sc-if value="{{ backfillIdle }}" hint-placeholder-val="{{ true }}">
+      <div class="field-hint field-hint-last">Covers average about 40 KB (roughly 17 MB for a full shelf). Safe to stop and resume later.</div>
+    </sc-if>
+    <sc-if value="{{ backfillRunning }}" hint-placeholder-val="{{ false }}">
+      <div class="field-hint field-hint-last">Keep this screen open while downloading covers.</div>
+    </sc-if>
+  </div>
+
+  <h2 class="section-h2">This build</h2>
+  <p class="section-sub">Installed as an app there is no address bar, so this ID confirms which build is active.</p>
+  <div class="panel">
+    <div class="split-row">
+      <div style="flex:1;min-width:0">
+        <div class="meta-k">Build ID</div>
+        <div class="mono-value">{{ buildId }}</div>
+      </div>
+      <button type="button" class="btn-secondary is-sm" onClick="{{ checkUpdate }}">Check for update</button>
+    </div>
+    <div class="field-hint field-hint-last">{{ updateBlurb }}</div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isAdd }}" hint-placeholder-val="{{ false }}">
+<div class="screen-pad-sub">
+  <button type="button" class="icon-back" onClick="{{ back }}" aria-label="Close">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+  </button>
+  <h1 class="page-h1" style="margin-bottom:16px">Add a book</h1>
+  <div class="pill-row">
+    <sc-for list="{{ addTabs }}" as="t" hint-placeholder-count="2">
+      <button type="button" class="{{ t.cls }}" onClick="{{ t.go }}">{{ t.label }}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{ addSearch }}" hint-placeholder-val="{{ true }}">
+    <div>
+      <div class="search-bar" style="margin-bottom:16px">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="color:var(--color-neutral-500);flex:none"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.2-3.2"></path></svg>
+        <label for="add-search" class="sr-only">Search by title, author or ISBN</label>
+        <input id="add-search" class="search-input" type="search" value="{{ addQuery }}" onInput="{{ onAddQuery }}" placeholder="Title, author or ISBN">
+      </div>
+      <sc-for list="{{ addResults }}" as="b" hint-placeholder-count="4">
+        <div class="book-row-static">
+          <div class="row-cover" style="width:44px;height:66px;background:{{ b.ph }}">
+            <div class="cover-fallback" style="padding:5px"><div class="cover-fallback-title">{{ b.short }}</div></div>
+            <sc-if value="{{ b.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ b.coverUrl }}" data-bid="{{ b.id }}" onError="{{ hideImg }}" alt="{{ b.coverAlt }}" loading="lazy" decoding="async"></sc-if>
+          </div>
+          <div class="row-body">
+            <div class="row-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ b.title }}</div>
+            <div class="row-sub">{{ b.authorShort }}</div>
+          </div>
+          <button type="button" class="btn-soft" onClick="{{ b.add }}">{{ b.addLabel }}</button>
+        </div>
+      </sc-for>
+
+      <sc-if value="{{ hasAddQuery }}" hint-placeholder-val="{{ false }}">
+        <h2 class="section-h2" style="margin-top:20px">Found online</h2>
+        <sc-if value="{{ addExternalLoading }}" hint-placeholder-val="{{ false }}"><div class="field-hint">Searching…</div></sc-if>
+        <sc-for list="{{ addExternalResults }}" as="b" hint-placeholder-count="3">
+          <div class="book-row-static">
+            <div class="row-cover" style="width:44px;height:66px;background:{{ b.ph }}">
+              <div class="cover-fallback" style="padding:5px"><div class="cover-fallback-title">{{ b.short }}</div></div>
+              <sc-if value="{{ b.hasCover }}" hint-placeholder-val="{{ false }}"><img class="cover-img" src="{{ b.coverUrl }}" onError="{{ hideExtImg }}" alt="{{ b.coverAlt }}" loading="lazy" decoding="async"></sc-if>
+            </div>
+            <div class="row-body">
+              <div class="row-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ b.title }}</div>
+              <div class="row-sub">{{ b.authorShort }}</div>
+              <div class="row-source">{{ b.sourceLabel }}</div>
+            </div>
+            <button type="button" class="btn-soft" onClick="{{ b.add }}">Add</button>
+          </div>
+        </sc-for>
+        <sc-if value="{{ addExternalEmpty }}" hint-placeholder-val="{{ false }}"><div class="field-hint">Nothing found online.</div></sc-if>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ addManual }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <label for="manual-title" class="field-label">Title</label>
+      <input id="manual-title" class="text-input" type="text" value="{{ mTitle }}" onInput="{{ onMTitle }}" placeholder="Book title" style="margin-bottom:12px">
+      <label for="manual-author" class="field-label">Author</label>
+      <input id="manual-author" class="text-input" type="text" value="{{ mAuthor }}" onInput="{{ onMAuthor }}" placeholder="Author name" style="margin-bottom:12px">
+      <label for="manual-isbn" class="field-label">ISBN-13 (optional)</label>
+      <input id="manual-isbn" class="text-input tnum" type="text" inputmode="numeric" value="{{ mIsbn }}" onInput="{{ onMIsbn }}" placeholder="Pulls cover automatically" style="margin-bottom:16px">
+      <div class="field-label">Shelf</div>
+      <div class="pill-row">
+        <sc-for list="{{ manualShelves }}" as="s" hint-placeholder-count="3">
+          <button type="button" class="{{ s.cls }}" onClick="{{ s.pick }}">{{ s.label }}</button>
+        </sc-for>
+      </div>
+      <button type="button" class="btn-primary is-lg" onClick="{{ saveManual }}" style="margin-top:6px">Add to shelf</button>
+    </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<div class="bottom-spacer"></div>
+</main>
+
+<sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+  <div class="toast" role="status" aria-live="polite">{{ toast }}</div>
+</sc-if>
+
+<nav class="bottom-nav" aria-label="Main navigation">
+  <div class="bottom-nav-inner">
+    <sc-for list="{{ nav }}" as="n" hint-placeholder-count="4">
+      <button type="button" class="{{ n.cls }}" onClick="{{ n.go }}" aria-current="{{ n.ariaCurrent }}">
+        <span class="nav-pill">{{ n.icon }}</span>
+        <span>{{ n.label }}</span>
+      </button>
+    </sc-for>
+  </div>
+</nav>
+
+<dialog id="confirm-delete-dialog" class="app-dialog" aria-labelledby="delete-dialog-title">
+  <h2 id="delete-dialog-title" class="dialog-title">{{ deleteDialogTitle }}</h2>
+  <p class="dialog-copy">This removes the book, its notes, and its saved cover from your library. You can restore it only from a backup.</p>
+  <form method="dialog" class="dialog-actions">
+    <button type="submit" value="cancel" class="btn-secondary is-sm" autofocus>Cancel</button>
+    <button type="submit" value="delete" class="btn-danger">Remove</button>
+  </form>
+</dialog>
+
+<dialog id="sync-conflict-dialog" class="app-dialog" aria-labelledby="conflict-dialog-title">
+  <h2 id="conflict-dialog-title" class="dialog-title">Cloud sync conflict</h2>
+  <p class="dialog-copy">{{ conflictText }}</p>
+  <form method="dialog" class="dialog-actions-stack">
+    <button type="submit" value="download" class="btn-primary is-sm" autofocus>Load cloud version</button>
+    <button type="submit" value="overwrite" class="btn-secondary is-full is-sm">Overwrite cloud with this device</button>
+    <button type="submit" value="backup" class="btn-secondary is-full is-sm">Download local backup (.json)</button>
+    <button type="submit" value="cancel" class="btn-secondary is-full is-sm">Decide later</button>
+  </form>
+</dialog>
+
+</div>
+</x-import>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:412,&quot;height&quot;:892},&quot;fullscreen&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Device&quot;},&quot;persist&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Device&quot;}}">
+/* __APP_JS__ */
+</script>
+</body>
+</html>

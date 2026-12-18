@@ -4,3 +4,7 @@ csv-import.patch
 
 # ---- Brag plugin
 brag-output*/
+
+# ---- Python cache
+__pycache__/
+*.pyc

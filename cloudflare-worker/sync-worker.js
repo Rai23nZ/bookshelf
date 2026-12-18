@@ -59,7 +59,8 @@ const ALLOWED_ORIGINS = [
 function corsHeaders(origin) {
   const headers = {
     'access-control-allow-methods': 'GET, PUT, OPTIONS',
-    'access-control-allow-headers': 'content-type, x-sync-code',
+    'access-control-allow-headers': 'content-type, x-sync-code, x-base-updated-at, x-force-overwrite',
+    'access-control-expose-headers': 'x-cloud-updated-at',
     'access-control-max-age': '86400',
     vary: 'origin'
   };
@@ -599,9 +600,24 @@ async function handleImage(origin, url) {
   const len = +(res.headers.get('content-length') || 0);
   if (len > MAX_IMG) return json({ error: 'image too large' }, 413, origin);
 
-  // Streamed, not buffered. Cover URLs embed a content hash, so they are
-  // immutable and can be cached hard at both the edge and the browser.
-  return new Response(res.body, {
+  // Stream with a hard byte ceiling so chunked / missing-Content-Length
+  // responses cannot bypass MAX_IMG.
+  let seen = 0;
+  const limiter = new TransformStream({
+    transform(chunk, controller) {
+      seen += chunk.byteLength;
+      if (seen > MAX_IMG) {
+        controller.error(new Error('image too large'));
+        return;
+      }
+      controller.enqueue(chunk);
+    }
+  });
+  const body = res.body ? res.body.pipeThrough(limiter) : null;
+
+  // Cover URLs embed a content hash, so they are immutable and can be cached
+  // hard at both the edge and the browser.
+  return new Response(body, {
     headers: {
       'content-type': type,
       'cache-control': 'public, max-age=31536000, immutable',
@@ -709,9 +725,12 @@ export default {
     if (request.method === 'GET') {
       const stored = await kv.get(key);
       if (!stored) return json({ error: 'no shelf stored under this code' }, 404, origin);
-      return new Response(stored, {
-        headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...corsHeaders(origin) }
-      });
+      const headers = { 'content-type': 'application/json', 'cache-control': 'no-store', ...corsHeaders(origin) };
+      try {
+        const parsed = JSON.parse(stored);
+        if (parsed && parsed.updatedAt != null) headers['x-cloud-updated-at'] = String(parsed.updatedAt);
+      } catch (e) { /* leave header unset if legacy payload is malformed */ }
+      return new Response(stored, { headers });
     }
 
     if (request.method === 'PUT' || request.method === 'POST') {
@@ -720,8 +739,38 @@ export default {
       let data;
       try { data = JSON.parse(body); } catch (e) { return json({ error: 'body is not JSON' }, 400, origin); }
       if (!data || !Array.isArray(data.slim)) return json({ error: 'not a shelf snapshot' }, 400, origin);
-      data.updatedAt = data.updatedAt || Date.now();
-      await kv.put(key, JSON.stringify(data));
+
+      const force = request.headers.get('x-force-overwrite') === '1';
+      const baseHeader = request.headers.get('x-base-updated-at');
+      const hasBase = baseHeader !== null && baseHeader.trim() !== '';
+      let existingUpdatedAt = null;
+      let existingBooks = 0;
+
+      const existingRaw = await kv.get(key);
+      if (existingRaw) {
+        try {
+          const existing = JSON.parse(existingRaw);
+          if (existing && typeof existing.updatedAt === 'number') existingUpdatedAt = existing.updatedAt;
+          if (existing && Array.isArray(existing.slim)) existingBooks = existing.slim.length;
+        } catch (e) { /* corrupt existing entry — allow overwrite */ }
+      }
+
+      if (!force && hasBase && existingUpdatedAt !== null) {
+        const base = Number(baseHeader);
+        if (!Number.isFinite(base) || base !== existingUpdatedAt) {
+          return json({
+            error: 'conflict',
+            serverUpdatedAt: existingUpdatedAt,
+            serverBooks: existingBooks
+          }, 409, origin);
+        }
+      }
+
+      const now = Date.now();
+      data.updatedAt = existingUpdatedAt !== null ? Math.max(now, existingUpdatedAt + 1) : now;
+      await kv.put(key, JSON.stringify(data), {
+        metadata: { updatedAt: data.updatedAt, books: data.slim.length }
+      });
       return json({ ok: true, books: data.slim.length, updatedAt: data.updatedAt }, 200, origin);
     }
 

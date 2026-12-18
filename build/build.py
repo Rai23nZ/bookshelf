@@ -1,20 +1,19 @@
-"""Build pwa/index.html from the bundle shell plus the two editable sources.
+"""Build pwa/index.html deterministically from build/shell.html and modular src/.
 
-    build/shell.html      pristine bundler artifact: runtime, design-system CSS,
-                          fonts, React, the book catalog. Never hand-edited —
-                          the only thing swapped inside it is the app payload.
-    src/BookApp.dc.html   the application itself (uuid a7dfff90 in the manifest,
-                          stored gzipped + base64 like every other asset)
-    src/support.js        the offline layer: background worker, cover cache,
-                          sync outbox. Substituted for the __SUPPORT_LAYER__
-                          marker in the shell's trailing <script>.
+    build/shell.html       bundle shell: runtime, Bitter + Golos Text Cyrillic
+                           OFL fonts, React, book catalog.
+    src/templates/app.html x-dc HTML template
+    src/styles/app.css     theme tokens, WCAG AA contrast, responsive layout
+    src/js/*.js            ordered modules (config -> domain -> csv -> covers
+                           -> sync -> app)
+    src/support.js         offline layer: background worker, IDB cover cache,
+                           conflict-aware sync outbox
 
-Run after editing either source:
+Run after editing anything in src/:
 
     python build/build.py
 
-Both substitutions are verified against the file actually written before the
-script reports success, so a silent truncation can't ship.
+Output is byte-deterministic (gzip mtime=0) and verified round-trip.
 """
 import base64
 import gzip
@@ -22,17 +21,30 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHELL = os.path.join(ROOT, 'build', 'shell.html')
-APP = os.path.join(ROOT, 'src', 'BookApp.dc.html')
+TEMPLATE = os.path.join(ROOT, 'src', 'templates', 'app.html')
+CSS = os.path.join(ROOT, 'src', 'styles', 'app.css')
+JS_ORDER = [
+    os.path.join(ROOT, 'src', 'js', 'config.js'),
+    os.path.join(ROOT, 'src', 'js', 'domain.js'),
+    os.path.join(ROOT, 'src', 'js', 'csv.js'),
+    os.path.join(ROOT, 'src', 'js', 'sync.js'),
+    os.path.join(ROOT, 'src', 'js', 'covers.js'),
+    os.path.join(ROOT, 'src', 'js', 'app.js'),
+]
 SUPPORT = os.path.join(ROOT, 'src', 'support.js')
 OUT = os.path.join(ROOT, 'pwa', 'index.html')
 
 APP_UUID = 'a7dfff90-c9a5-4dbd-9bc5-23f18950d196'
-MARKER = '/* __SUPPORT_LAYER__ */'
+SUPPORT_MARKER = '/* __SUPPORT_LAYER__ */'
 BUILD_MARKER = '__BUILD_ID__'
+CSS_MARKER = '/* __APP_CSS__ */'
+JS_MARKER = '/* __APP_JS__ */'
+SYNC_URL_MARKER = '/* __DEFAULT_SYNC_URL__ */'
 
 
 def read(path):
@@ -40,32 +52,47 @@ def read(path):
         return f.read()
 
 
+def extract_default_sync_url(config_src):
+    m = re.search(r"const\s+SYNC_URL_FALLBACK\s*=\s*'([^']+)';", config_src)
+    if not m:
+        sys.exit('build: SYNC_URL_FALLBACK not found in src/js/config.js')
+    return m.group(1)
+
+
+def assemble_app():
+    template = read(TEMPLATE)
+    css = read(CSS)
+    js_parts = [read(p) for p in JS_ORDER]
+    default_sync_url = extract_default_sync_url(js_parts[0])
+    app_js = '\n\n'.join(part.rstrip() for part in js_parts) + '\n'
+
+    if template.count(CSS_MARKER) != 1:
+        sys.exit('build: expected exactly one %s in template' % CSS_MARKER)
+    if template.count(JS_MARKER) != 1:
+        sys.exit('build: expected exactly one %s in template' % JS_MARKER)
+
+    assembled = template.replace(CSS_MARKER, css.rstrip()).replace(JS_MARKER, app_js.rstrip())
+    return assembled, default_sync_url
+
+
 def main():
     with open(SHELL, 'r', encoding='utf-8', newline='') as f:
         lines = f.readlines()
 
-    app = read(APP)
-    support = read(SUPPORT)
+    app, default_sync_url = assemble_app()
+    support_raw = read(SUPPORT)
+    if support_raw.count(SYNC_URL_MARKER) != 1:
+        sys.exit('build: expected exactly one %s in src/support.js' % SYNC_URL_MARKER)
+    support = support_raw.replace(SYNC_URL_MARKER, default_sync_url)
 
-    # ── 0. build id ───────────────────────────────────────────────────────
-    # Shown in the app's Export screen: installed as a PWA there is no address
-    # bar, so this is the only way to tell which build is running.
-    #
-    # A hash of the sources rather than a timestamp, on purpose. The gzip below
-    # uses mtime=0 so that rebuilding unchanged sources yields a byte-identical
-    # file and no git diff; a clock reading would change the output on every
-    # run and destroy that. Hashed BEFORE substitution, so the value is a
-    # function of the sources alone.
+    # Content hash of all assembled sources (before build_id substitution).
     count = app.count(BUILD_MARKER)
     if count != 1:
-        sys.exit('build: expected exactly one %s in %s, found %d'
-                 % (BUILD_MARKER, os.path.relpath(APP, ROOT), count))
+        sys.exit('build: expected exactly one %s in assembled app, found %d' % (BUILD_MARKER, count))
     build_id = hashlib.sha256((app + support).encode('utf-8')).hexdigest()[:8]
     app = app.replace(BUILD_MARKER, build_id)
 
-    # ── 1. app payload ────────────────────────────────────────────────────
-    # Find the manifest by its tag rather than a fixed offset: editing the
-    # static header above it shifts every line number.
+    # Swap app payload inside __bundler/manifest.
     midx = None
     for i, line in enumerate(lines):
         if line.strip().startswith('<script type="__bundler/manifest">'):
@@ -79,42 +106,38 @@ def main():
     if entry is None:
         sys.exit('build: app uuid %s missing from manifest' % APP_UUID)
     if entry['mime'] != 'text/html' or not entry['compressed']:
-        sys.exit('build: unexpected app entry shape: %r' % {k: v for k, v in entry.items() if k != 'data'})
+        sys.exit('build: unexpected app entry shape')
 
     buf = io.BytesIO()
-    # mtime=0 keeps the output byte-stable across rebuilds of identical input,
-    # so a no-op build produces no diff.
     with gzip.GzipFile(fileobj=buf, mode='wb', mtime=0) as gz:
         gz.write(app.encode('utf-8'))
     entry['data'] = base64.b64encode(buf.getvalue()).decode('ascii')
     lines[midx] = json.dumps(manifest, separators=(',', ':'), ensure_ascii=False) + '\n'
 
-    # ── 2. support layer ──────────────────────────────────────────────────
-    hits = [i for i, line in enumerate(lines) if MARKER in line]
+    # Inject support layer.
+    hits = [i for i, line in enumerate(lines) if SUPPORT_MARKER in line]
     if len(hits) != 1:
-        sys.exit('build: expected exactly one %s marker, found %d' % (MARKER, len(hits)))
+        sys.exit('build: expected exactly one %s marker, found %d' % (SUPPORT_MARKER, len(hits)))
     lines[hits[0]] = support if support.endswith('\n') else support + '\n'
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='') as f:
         f.writelines(lines)
 
-    # ── 3. verify what was actually written ───────────────────────────────
-    with open(OUT, 'r', encoding='utf-8') as f:
-        written = f.read()
-    with open(OUT, 'r', encoding='utf-8') as f:
-        out_lines = f.readlines()
-
+    # Verify round-trip and absence of stale markers / external font links.
+    written = read(OUT)
+    out_lines = written.splitlines(keepends=True)
     packed = json.loads(out_lines[midx])[APP_UUID]['data']
     roundtrip = gzip.decompress(base64.b64decode(packed)).decode('utf-8')
     if roundtrip != app:
         sys.exit('build: app payload failed round-trip verification')
+    for marker in (SUPPORT_MARKER, BUILD_MARKER, CSS_MARKER, JS_MARKER, SYNC_URL_MARKER):
+        if marker in written or marker in roundtrip:
+            sys.exit('build: unresolved marker %s in output' % marker)
+    if 'fonts.googleapis.com' in written or 'fonts.googleapis.com' in roundtrip:
+        sys.exit('build: unexpected external fonts.googleapis.com reference in output')
     if support.strip() not in written:
         sys.exit('build: support layer missing from output')
-    if MARKER in written:
-        sys.exit('build: marker still present in output')
-    if BUILD_MARKER in written:
-        sys.exit('build: %s still present in output' % BUILD_MARKER)
 
     print('build   %s' % build_id)
     print('app     %6d chars  sha %s' % (len(app), hashlib.sha256(app.encode()).hexdigest()[:12]))
